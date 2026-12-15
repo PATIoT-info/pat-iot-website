@@ -854,7 +854,7 @@
     function socialCaption(post, key) {
         const link = key === 'instagram'
             ? 'Read the full post on our blog at patiot.in'
-            : `Read more: https://patiot.in/blog-post.html?slug=${encodeURIComponent(post.slug)}`;
+            : `Read more: https://patiot.in/blog/${encodeURIComponent(post.slug)}.html`;
         return [post.title, post.excerpt, link].filter(Boolean).join('\n\n');
     }
 
@@ -1107,7 +1107,15 @@
             if (editingId) {
                 const idx = data.posts.findIndex(p => p.id === editingId);
                 // Spread keeps fields this form has no input for, such as the image gallery
-                if (idx !== -1) data.posts[idx] = { ...data.posts[idx], ...newPost };
+                if (idx !== -1) {
+                    const before = data.posts[idx];
+                    // Keep the old address working when the slug changes: the site builds a page
+                    // there that sends readers and Google to the new one
+                    if (before.slug && before.slug !== slug) {
+                        newPost.oldSlugs = [...new Set([...(before.oldSlugs || []), before.slug])].filter(s => s !== slug);
+                    }
+                    data.posts[idx] = { ...before, ...newPost };
+                }
             } else {
                 data.posts.unshift(newPost);
             }

@@ -55,15 +55,17 @@ async function findChannel(service) {
 }
 
 // Buffer fetches the image when publishing, so the site must have deployed it first
-async function waitForSite(post, imageUrl) {
+async function waitForSite(post, imageUrl, pageUrl) {
     const deadline = Date.now() + SITE_WAIT_MS;
     for (;;) {
-        const [data, image] = await Promise.all([
+        const [data, image, page] = await Promise.all([
             fetch(`${SITE}/data/blogs.json?t=${Date.now()}`).then(r => r.ok ? r.text() : '').catch(() => ''),
-            fetch(`${imageUrl}?t=${Date.now()}`, { method: 'HEAD' }).then(r => r.ok).catch(() => false)
+            fetch(`${imageUrl}?t=${Date.now()}`, { method: 'HEAD' }).then(r => r.ok).catch(() => false),
+            // The post's own page is built by the "Build blog pages" workflow after the post is saved
+            fetch(`${pageUrl}?t=${Date.now()}`, { method: 'HEAD' }).then(r => r.ok).catch(() => false)
         ]);
-        if (data.includes(`"${post.slug}"`) && image) return;
-        if (Date.now() > deadline) throw new Error(`${post.slug} or its image is not live on ${SITE} after 10 minutes`);
+        if (data.includes(`"${post.slug}"`) && image && page) return;
+        if (Date.now() > deadline) throw new Error(`${post.slug}, its page or its image is not live on ${SITE} after 10 minutes`);
         await sleep(POLL_MS);
     }
 }
@@ -88,10 +90,10 @@ function alreadyPosted(post, service) {
 
 async function publish(post, service) {
     const channel = await findChannel(service);
-    const url = `${SITE}/blog-post.html?slug=${encodeURIComponent(post.slug)}`;
+    const url = `${SITE}/blog/${encodeURIComponent(post.slug)}.html`;
     const imageUrl = new URL(post.image, SITE + '/').href;
     const text = caption(post, service, url);
-    await waitForSite(post, imageUrl);
+    await waitForSite(post, imageUrl, url);
 
     if (dryRun) {
         console.log(`DRY RUN, nothing published. ${service} channel: ${channel.name} (${channel.type})\nImage: ${imageUrl}\n---\n${text}\n---`);

@@ -34,7 +34,10 @@
       "category": "News",
       "image": "images/blog/pat-iot-app-launching-soon.png",
       "author": "PAT IoT Team",
-      "readTime": "3 min read"
+      "readTime": "3 min read",
+      "oldSlugs": [
+        "a-new-pat-iot-app-is-coming"
+      ]
     },
     {
       "id": "7",
