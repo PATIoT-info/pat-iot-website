@@ -1,0 +1,45 @@
+# Builds a real page for every blog post (blog/<slug>.html), the post list in blog.html and
+# sitemap.xml from data/blogs.json, so Google can read each post without running JavaScript.
+# Runs by itself when a post is added, edited or deleted in blog-admin.html.
+name: Build blog pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - data/blogs.json
+      - blog-post.html
+      - .github/scripts/build-blog.js
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-blog
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build and commit
+        run: |
+          git config user.name "PAT IOT SOLUTIONS"
+          git config user.email "info@patiot.in"
+          for attempt in 1 2 3 4 5; do
+            git fetch origin main
+            git reset --hard origin/main
+            node .github/scripts/build-blog.js
+            git add -A -- blog blog.html sitemap.xml
+            git diff --cached --quiet && exit 0
+            git commit -m "Build blog pages"
+            git push origin HEAD:main && exit 0
+            sleep 10
+          done
+          exit 1
