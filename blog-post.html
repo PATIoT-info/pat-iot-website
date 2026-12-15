@@ -3,7 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Blog Post - PAT IOT SOLUTIONS</title>
+    <title>Blog - PAT IOT SOLUTIONS</title>
+    <!-- Old address for blog posts. Each post now has its own page at blog/<slug>.html,
+         built by .github/scripts/build-blog.js. This page only sends readers there. -->
     <link rel="icon" type="image/png" href="images/logo.png">
     <link rel="stylesheet" href="styles.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -42,29 +44,8 @@
 
     <article class="blog-post-page">
         <div class="container">
-            <div class="blog-post-loading" id="blogPostLoading">Loading…</div>
             <div class="blog-post-error" id="blogPostError" style="display: none;">
-                <p>Post not found.</p>
                 <a href="blog.html" class="btn btn-primary">Back to Blogs</a>
-            </div>
-            <div class="blog-post-content" id="blogPostContent" style="display: none;">
-                <header class="blog-post-header">
-                    <span class="blog-post-category" id="blogPostCategory"></span>
-                    <h1 class="blog-post-title" id="blogPostTitle"></h1>
-                    <div class="blog-post-meta" id="blogPostMeta">
-                        <time class="blog-post-date" id="blogPostDate"></time>
-                        <span class="blog-post-author" id="blogPostAuthor" style="display: none;"></span>
-                        <span class="blog-post-read-time" id="blogPostReadTime" style="display: none;"></span>
-                    </div>
-                </header>
-                <div class="blog-post-image-wrap" id="blogPostImageWrap" style="display: none;">
-                    <img id="blogPostImage" src="" alt="" loading="lazy">
-                </div>
-                <div class="blog-post-body" id="blogPostBody"></div>
-                <div class="blog-post-gallery" id="blogPostGallery" style="display: none;"></div>
-                <div class="blog-post-back">
-                    <p><a href="blog.html"><i class="fas fa-arrow-left"></i> Back to Blogs</a></p>
-                </div>
             </div>
         </div>
     </article>
@@ -108,91 +89,36 @@
     <script src="script.js"></script>
     <script>
         (function() {
-            var params = new URLSearchParams(window.location.search);
-            var slug = params.get('slug');
-            var loading = document.getElementById('blogPostLoading');
+            var slug = new URLSearchParams(window.location.search).get('slug');
             var error = document.getElementById('blogPostError');
-            var content = document.getElementById('blogPostContent');
-            var categoryEl = document.getElementById('blogPostCategory');
-            var titleEl = document.getElementById('blogPostTitle');
-            var dateEl = document.getElementById('blogPostDate');
-            var imageWrap = document.getElementById('blogPostImageWrap');
-            var imageEl = document.getElementById('blogPostImage');
-            var bodyEl = document.getElementById('blogPostBody');
-            var authorEl = document.getElementById('blogPostAuthor');
-            var readTimeEl = document.getElementById('blogPostReadTime');
-            var galleryEl = document.getElementById('blogPostGallery');
 
-            if (!slug) {
-                loading.style.display = 'none';
+            function notFound() {
+                // Tell search engines not to index this address, then say so to the reader
+                var robots = document.createElement('meta');
+                robots.name = 'robots';
+                robots.content = 'noindex';
+                document.head.appendChild(robots);
+                document.title = 'Post not found - PAT IOT SOLUTIONS';
+                var p = document.createElement('p');
+                p.textContent = 'Post not found.';
+                error.insertBefore(p, error.firstChild);
                 error.style.display = 'block';
-                return;
             }
 
-            function showPost(post) {
-                loading.style.display = 'none';
-                content.style.display = 'block';
-                document.title = post.title + ' - PAT IOT SOLUTIONS Blog';
-                categoryEl.textContent = post.category || 'Blog';
-                titleEl.textContent = post.title;
-                dateEl.setAttribute('datetime', post.date);
-                dateEl.textContent = new Date(post.date + 'T12:00:00').toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' });
-
-                if (post.author) {
-                    authorEl.style.display = 'inline';
-                    authorEl.textContent = ' \u2022 ' + post.author;
-                } else {
-                    authorEl.style.display = 'none';
-                }
-                if (post.readTime) {
-                    readTimeEl.style.display = 'inline';
-                    readTimeEl.textContent = ' \u2022 ' + post.readTime;
-                } else {
-                    readTimeEl.style.display = 'none';
-                }
-
-                if (post.image) {
-                    imageWrap.style.display = 'block';
-                    imageEl.src = post.image;
-                    imageEl.alt = post.title;
-                    imageEl.onerror = function() { imageWrap.style.display = 'none'; };
-                } else {
-                    imageWrap.style.display = 'none';
-                }
-
-                bodyEl.innerHTML = post.content || ('<p>' + (post.excerpt || '') + '</p>');
-
-                if (post.images && post.images.length > 0) {
-                    galleryEl.style.display = 'block';
-                    galleryEl.innerHTML = '';
-                    post.images.forEach(function(item) {
-                        var src = typeof item === 'string' ? item : (item.src || item);
-                        var caption = typeof item === 'object' && item.caption ? item.caption : '';
-                        var div = document.createElement('div');
-                        div.className = 'blog-post-gallery-item';
-                        div.innerHTML = '<img src="' + src + '" alt="' + (caption || post.title).replace(/"/g, '&quot;') + '" loading="lazy" onerror="this.parentElement.style.display=\'none\'">' +
-                            (caption ? '<p class="blog-post-gallery-caption">' + caption.replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</p>' : '');
-                        galleryEl.appendChild(div);
-                    });
-                } else {
-                    galleryEl.style.display = 'none';
-                }
-            }
+            if (!slug) { notFound(); return; }
 
             fetch('data/blogs.json?v=' + Date.now())
                 .then(function(r) { return r.ok ? r.json() : Promise.reject(); })
                 .then(function(data) {
-                    var post = (data.posts || []).find(function(p) { return p.slug === slug || p.id === slug; });
-                    if (!post) {
-                        loading.style.display = 'none';
-                        error.style.display = 'block';
-                        return;
-                    }
-                    showPost(post);
+                    var post = (data.posts || []).find(function(p) {
+                        return p.slug === slug || p.id === slug || (p.oldSlugs || []).indexOf(slug) !== -1;
+                    });
+                    if (!post) { notFound(); return; }
+                    location.replace('blog/' + encodeURIComponent(post.slug) + '.html');
                 })
                 .catch(function() {
-                    loading.style.display = 'none';
-                    error.style.display = 'block';
+                    // The data could not be loaded; try the post page by its address
+                    location.replace('blog/' + encodeURIComponent(slug) + '.html');
                 });
         })();
     </script>
