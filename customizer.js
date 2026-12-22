@@ -214,10 +214,15 @@
     const cmykId = c => `C${c[0]}_M${c[1]}_Y${c[2]}_K${c[3]}`;
 
     const TEXTURES = {
-        'marble-1': { name: 'Marble 1 (Blue Gold)', src: 'images/finishes/marble-1.jpg?v=2' },
-        'marble-2': { name: 'Marble 2 (Mint)', src: 'images/finishes/marble-2.jpg?v=2' },
-        'marble-3': { name: 'Marble 3 (Rose)', src: 'images/finishes/marble-3.jpg?v=2' },
-        'wood':     { name: 'Wooden', src: 'images/finishes/wood.jpg?v=2' }
+        'marble-1': { name: 'Marble 1 (Blue Gold)', src: 'images/finishes/marble-1.jpg?v=5', print: 'images/finishes/print/marble-1.jpg?v=4' },
+        'marble-2': { name: 'Marble 2 (Mint)', src: 'images/finishes/marble-2.jpg?v=3', print: 'images/finishes/print/marble-2.jpg?v=2' },
+        'marble-3': { name: 'Marble 3 (Rose)', src: 'images/finishes/marble-3.jpg?v=3', print: 'images/finishes/print/marble-3.jpg?v=2' },
+        'wood':     { name: 'Wooden', src: 'images/finishes/wood.jpg?v=2', print: 'images/finishes/print/wood.jpg?v=1' },
+        'walnut': { name: 'Walnut', src: 'images/finishes/walnut.jpg?v=1', print: 'images/finishes/print/walnut.jpg?v=1' },
+        'teak': { name: 'Teak', src: 'images/finishes/teak.jpg?v=1', print: 'images/finishes/print/teak.jpg?v=1' },
+        'light-oak': { name: 'Light Oak', src: 'images/finishes/light-oak.jpg?v=1', print: 'images/finishes/print/light-oak.jpg?v=1' },
+        'golden-oak': { name: 'Golden Oak', src: 'images/finishes/golden-oak.jpg?v=1', print: 'images/finishes/print/golden-oak.jpg?v=1' },
+        'cream-marble': { name: 'Cream Marble', src: 'images/finishes/cream-marble.jpg?v=1', print: 'images/finishes/print/cream-marble.jpg?v=1' }
     };
 
     // Walls to try the panel on
@@ -266,6 +271,17 @@
     };
 
     const images = {};
+    // 600 dpi versions of the marble / wood finishes, loaded only when a print file is made
+    const prints = {};
+    let printRes = false;
+    function loadPrints(keys) {
+        return Promise.all([...new Set(keys)].filter(k => TEXTURES[k] && !prints[k]).map(k => new Promise(resolve => {
+            const img = new Image();
+            img.onload = () => { prints[k] = img; resolve(); };
+            img.onerror = () => resolve();
+            img.src = TEXTURES[k].print;
+        })));
+    }
     const looks = {};             // average brightness 0..1 and colour per image key
     function loadImage(key, src) {
         return new Promise(resolve => {
@@ -1145,7 +1161,7 @@
     function drawLogo(x, y, w, h, dark) {
         let img, sx = 0, sy = 0, sw, sh;
         if (state.logo === 'pat' && images.pat) {
-            img = images.pat; sx = 75; sy = 15; sw = 191; sh = 174;   // logo without its transparent margin
+            img = images.pat; sx = 0; sy = 0; sw = img.width; sh = img.height;   // the factory's print logo (from the designer's CorelDRAW file)
         } else if (state.logo === 'own' && images.ownLogo) {
             img = logoPic(); [sx, sy, sw, sh] = logoSrc();
         } else return;
@@ -1166,8 +1182,26 @@
             }
         }
 
-        // The PAT logo keeps its own colours on every finish, dark ones too
-        ctx.drawImage(img, sx, sy, sw, sh, lx, ly, lw, lh);
+        // The PAT logo keeps its own colours on every finish, dark ones too; shrunk in halves so thin lines stay sharp
+        ctx.save(); ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(...shrunk(img, sx, sy, sw, sh, lw * ctx.getTransform().a), lx, ly, lw, lh);
+        ctx.restore();
+    }
+    // A big picture drawn small loses thin lines (it is sampled, not averaged): halve it step by step first
+    const shrinkCache = new WeakMap();
+    function shrunk(img, sx, sy, sw, sh, outW) {
+        if (!(outW > 0) || sw <= outW * 2) return [img, sx, sy, sw, sh];
+        let m = shrinkCache.get(img); if (!m) shrinkCache.set(img, m = {});
+        const key = [sx, sy, sw, sh, Math.round(outW)].join();
+        if (m[key]) return [m[key], 0, 0, m[key].width, m[key].height];
+        let src = img, x = sx, y = sy, w = sw, h = sh;
+        while (w > outW * 2) {
+            const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w / 2)); c.height = Math.max(1, Math.round(h / 2));
+            const o = c.getContext('2d'); o.imageSmoothingQuality = 'high';
+            o.drawImage(src, x, y, w, h, 0, 0, c.width, c.height);
+            src = c; x = y = 0; w = c.width; h = c.height;
+        }
+        return [(m[key] = src), 0, 0, w, h];
     }
 
     // While the logo is dragged: the 4 exact corner places, the one it will snap to in blue
@@ -1221,7 +1255,7 @@
     /* ── CorelDRAW file: the plate at real size in mm, ready for printing ──
        Opens in CorelDRAW (File > Open or Import). Layers, bottom to top:
          Plate   - the finish with every icon and the socket cut out (transparent), so light and the wall show through.
-                   A plain colour is one vector shape with holes; marble, wood or a photo is a 300 dpi picture with holes.
+                   A plain colour is one vector shape with holes; marble, wood or a photo is a 600 dpi picture inside the same vector shape (clip path).
          Logo    - the logo picture.   (No cut-line or outline layers: the factory doesn't need them.)
        The holes are traced from the same drawing code as the preview, so they match it exactly. */
     const fmt = n => +n.toFixed(3);
@@ -1357,16 +1391,16 @@
 
     // The plate's face as a picture (about 12 px per mm, 300 dpi) with the cut-outs made transparent
     function faceImage(tex, src, W, H, items) {
-        // pixels per mm: the picture's own resolution, at least 300 dpi and at most 600 dpi
-        const P = Math.min(24, Math.max(12, Math.min(src[2] / W, src[3] / H))), c = document.createElement('canvas');
+        // pixels per mm: marble and wood always at 600 dpi; a photo at its own resolution, at least 300 dpi and at most 600 dpi
+        const P = state.finish === 'texture' ? 600 / 25.4 : Math.min(24, Math.max(12, Math.min(src[2] / W, src[3] / H))), c = document.createElement('canvas');
         c.width = Math.round(W * P); c.height = Math.round(H * P);
         const o = c.getContext('2d');
+        o.imageSmoothingQuality = 'high';
         o.setTransform(P, 0, 0, P, 0, 0);
         o.beginPath(); o.rect(0, 0, W, H); o.clip();   // sharp corners
         if (state.finish === 'photo' && tex === photoPic()) { o.fillStyle = state.colour; o.fillRect(0, 0, W, H); }
         drawPart(o, tex, src, 0, 0, W, H);
-        o.globalCompositeOperation = 'destination-out';
-        items.forEach(it => drawCutout(o, it));
+        // no holes in the picture: the icons are cut by the board's vector outline (clip path) in the file, sharp at any zoom
         if (tiffOut) tiffOut.push({ name: `${tiffTag}_Finish_CMYK.tif`, canvas: c, ppm: P });
         return c.toDataURL('image/png');
     }
@@ -1399,14 +1433,16 @@
         const tex = state.finish === 'texture' ? texPic() : state.finish === 'photo' ? photoPic() : null;
         // Flat, like the designer's own boards: each board holds just its pieces (no groups inside)
         if (tex) {
-            parts.push(`<image id="${state.finish === 'photo' ? 'Photo' : 'Finish_' + state.texture}_CMYK_file_${tiffTag}_Finish_CMYK_tif" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="none" xlink:href="${faceImage(tex, state.finish === 'photo' ? photoSrc(W, H) : coverSrc(tex, W, H), W, H, items)}"/>`);
+            // the picture is clipped to the board's vector shape (plate minus the icons), so the holes stay sharp at any zoom
+            parts.push(`<defs><clipPath id="Cut_shape"><path clip-rule="evenodd" d="${plateD}${traced.map(t => t.d).join('')}"/></clipPath></defs>`);
+            parts.push(`<image id="${state.finish === 'photo' ? 'Photo' : 'Finish_' + state.texture}_CMYK_file_${tiffTag}_Finish_CMYK_tif" clip-path="url(#Cut_shape)" x="0" y="0" width="${W}" height="${H}" preserveAspectRatio="none" xlink:href="${faceImage(tex, state.finish === 'photo' ? photoSrc(W, H) : coverSrc(tex, W, H), W, H, items)}"/>`);
         } else {
             parts.push(`<path id="Colour_${(state.colourName || 'Custom').replace(/ /g, '_')}_${cmykId(boardCmyk())}" fill="${state.colour}" fill-rule="evenodd" d="${plateD}${traced.map(t => t.d).join('')}"/>`);
         }
 
         // Logo at its place and size
         let img, sx = 0, sy = 0, sw, sh;
-        if (state.logo === 'pat' && images.pat) { img = images.pat; sx = 75; sy = 15; sw = 191; sh = 174; }
+        if (state.logo === 'pat' && images.pat) { img = images.pat; sx = 0; sy = 0; sw = img.width; sh = img.height; }
         else if (state.logo === 'own' && images.ownLogo) { img = logoPic(); [sx, sy, sw, sh] = logoSrc(); }
         if (img) {
             const z = state.logoSize, bw = Math.min(24 * z, 0.6 * W), bh = Math.min(17 * z, 0.45 * H);
@@ -1456,7 +1492,7 @@
             out.push(`<rect id="Sheet_${s + 1}_${SHEET}x${SHEET}" x="${ox}" y="0" width="${SHEET}" height="${SHEET}" fill="#b5d300"/>`);
             list.forEach(cp => {
                 out.push(`<g id="${cp.name}" transform="translate(${fmt(ox + cp.x)} ${fmt(cp.y)})">\n<desc>${esc(cp.desc)}</desc>\n` +
-                    cp.one.body.replace(/ id="/g, ` id="${cp.name}_`) + '\n</g>');
+                    cp.one.body.replace(/ id="/g, ` id="${cp.name}_`).replace(/url\(#/g, `url(#${cp.name}_`) + '\n</g>');
             });
         });
         const title = `PAT order: ${list.length} design${list.length > 1 ? 's' : ''}, ${boards.length} board${boards.length > 1 ? 's' : ''}`;
@@ -1623,11 +1659,11 @@
     // Every picture on the board (finish, own photo, own logo) is printed in CMYK ink: shown here in the colours
     // the inks can make (screen-only colours, like neon green, come out as the nearest printable colour)
     const proofCache = new WeakMap();
-    function proofed(img) {
+    function proofed(img, most = 16e6) {   // most: largest picture in pixels (the 600 dpi print finishes are up to 24 MP)
         if (!img || img.standIn) return img;
         let c = proofCache.get(img); if (c) return c;
         INK.build();
-        const k = Math.min(1, Math.sqrt(16e6 / (img.width * img.height)));
+        const k = Math.min(1, Math.sqrt(most / (img.width * img.height)));
         c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
         const o = c.getContext('2d'); o.drawImage(img, 0, 0, c.width, c.height);
         const d = o.getImageData(0, 0, c.width, c.height), px = d.data, or = new Float32Array(3);
@@ -1640,7 +1676,7 @@
     }
     const photoPic = () => turned(proofed(images.photo), state.photoCrop && state.photoCrop.rot);
     const logoPic = () => turned(proofed(images.ownLogo), state.logoCrop && state.logoCrop.rot);
-    const texPic = () => proofed(images[state.texture]);
+    const texPic = () => printRes && prints[state.texture] ? proofed(prints[state.texture], 25e6) : proofed(images[state.texture]);
     function photoSrc(W, H) {
         const img = photoPic(), iw = img.width, ih = img.height, a = W / H, c = state.photoCrop;
         const cw0 = Math.min(iw, ih * a), AW = Math.max(iw, ih * a), AH = AW / a;   // cover width; whole-photo box
@@ -2346,9 +2382,12 @@
     }
     const cdrBtn = $('dpCorel');
     if (cdrBtn) cdrBtn.addEventListener('click', async () => {
-        tiffOut = [];
+        cdrBtn.disabled = true;
+        saveActive();
+        await loadPrints(designs().filter(d => d.b.finish === 'texture').map(d => d.b.texture));
+        tiffOut = []; printRes = true;
         let svg, pics;
-        try { svg = makeSvg(); pics = tiffOut; } finally { tiffOut = null; }
+        try { svg = makeSvg(); pics = tiffOut; } finally { tiffOut = null; printRes = false; cdrBtn.disabled = false; }
         const base = fileName().replace(/\.png$/, '-CorelDRAW'), where = `${boards.length > 1 ? ` with all ${boards.length} boards` : ''} on the 1270 mm print sheet: real size in mm, icons and socket cut out`;
         // One ZIP: the print sheet (SVG), a picture of all the boards together (PNG, opens again here with
         // "Open file"), and the photos / textures as CMYK TIFF files (the SVG can only hold screen colours)
@@ -2910,7 +2949,7 @@
         toast(`Your ${boards.length > 1 ? boards.length + ' boards are' : 'board is'} back, as you left ${boards.length > 1 ? 'them' : 'it'}.`);
         offerStartNew();
     });
-    const loads = [loadImage('pat', 'images/logo.png')];
+    const loads = [loadImage('pat', 'images/pat-logo-print.png?v=2')];
     Object.entries(TEXTURES).forEach(([k, t]) => loads.push(loadImage(k, t.src)));
     Promise.all(loads).then(render);
     if (document.fonts) document.fonts.ready.then(render);
