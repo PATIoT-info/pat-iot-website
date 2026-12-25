@@ -105,6 +105,16 @@
                 error.style.display = 'block';
             }
 
+            function goTo(postSlug) {
+                // Name the post's own page as the main address before leaving, so Google files
+                // every blog-post.html?slug=... address under that page and not as a duplicate
+                var canonical = document.createElement('link');
+                canonical.rel = 'canonical';
+                canonical.href = 'https://patiot.in/blog/' + encodeURIComponent(postSlug) + '.html';
+                document.head.appendChild(canonical);
+                location.replace('blog/' + encodeURIComponent(postSlug) + '.html');
+            }
+
             if (!slug) { notFound(); return; }
 
             fetch('data/blogs.json?v=' + Date.now())
@@ -114,11 +124,11 @@
                         return p.slug === slug || p.id === slug || (p.oldSlugs || []).indexOf(slug) !== -1;
                     });
                     if (!post) { notFound(); return; }
-                    location.replace('blog/' + encodeURIComponent(post.slug) + '.html');
+                    goTo(post.slug);
                 })
                 .catch(function() {
                     // The data could not be loaded; try the post page by its address
-                    location.replace('blog/' + encodeURIComponent(slug) + '.html');
+                    goTo(slug);
                 });
         })();
     </script>
